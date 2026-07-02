@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "colabfold-binaries"
+version = "0.1.0"
+description = "Prebuilt kalign and hhsearch binaries for ColabFold."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "Milot Mirdita", email = "milot@mirdita.de" }]
+keywords = ["alphafold", "colabfold", "kalign", "hhsearch", "hhsuite", "bioinformatics"]
+classifiers = [
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS :: MacOS X",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/mirditalab/colabfold-binaries"
+Issues = "https://github.com/mirditalab/colabfold-binaries/issues"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+colabfold_binaries = ["bin/*"]

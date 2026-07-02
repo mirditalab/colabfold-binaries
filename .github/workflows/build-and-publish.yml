@@ -1,0 +1,88 @@
+name: build-and-publish
+
+on:
+  push:
+    branches: main
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_linux:
+    name: linux-${{ matrix.arch }}
+    runs-on: ${{ matrix.runs_on }}
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runs_on: ubuntu-latest
+            image: quay.io/pypa/manylinux2014_x86_64
+            plat: manylinux2014_x86_64
+            hh_simd: "-DHAVE_AVX2=1"
+          - arch: aarch64
+            runs_on: ubuntu-24.04-arm
+            image: quay.io/pypa/manylinux2014_aarch64
+            plat: manylinux2014_aarch64
+            hh_simd: "-DHAVE_ARM8=1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          yum install -y curl git file || true
+          echo "/opt/python/cp311-cp311/bin" >> "$GITHUB_PATH"
+      - run: pip install --upgrade pip build wheel cmake
+      - run: bash scripts/build_kalign.sh src/colabfold_binaries/bin
+      - env: { HH_SIMD: "${{ matrix.hh_simd }}" }
+        run: bash scripts/build_hhsearch.sh src/colabfold_binaries/bin
+      - name: Build wheel
+        run: |
+          python -m build --wheel --no-isolation
+          python -m wheel tags --platform-tag ${{ matrix.plat }} --remove dist/*.whl
+      - name: Smoke test
+        run: |
+          pip install dist/*.whl
+          python -c "import colabfold_binaries as c, subprocess as s; [s.run([c.binary_path(b)]) for b in ('kalign','hhsearch')]"
+      - uses: actions/upload-artifact@v4
+        with: { name: "wheels-linux-${{ matrix.arch }}", path: dist/*.whl }
+
+  build_macos:
+    name: macos-arm64
+    runs-on: macos-14
+    env: { MACOSX_DEPLOYMENT_TARGET: "11.0" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          brew install cmake xz
+          pip install --upgrade pip build wheel
+      - run: bash scripts/build_kalign.sh src/colabfold_binaries/bin
+      - env: { HH_SIMD: "-DHAVE_ARM8=1" }
+        run: bash scripts/build_hhsearch.sh src/colabfold_binaries/bin
+      - name: Build wheel
+        run: |
+          python -m build --wheel --no-isolation
+          python -m wheel tags --platform-tag macosx_11_0_arm64 --remove dist/*.whl
+      - name: Smoke test
+        run: |
+          pip install dist/*.whl
+          python -c "import colabfold_binaries as c, subprocess as s; [s.run([c.binary_path(b)]) for b in ('kalign','hhsearch')]"
+      - uses: actions/upload-artifact@v4
+        with: { name: wheels-macos-arm64, path: dist/*.whl }
+
+  publish:
+    needs: [build_linux, build_macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: "wheels-*", merge-multiple: true }
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with: { packages-dir: dist }

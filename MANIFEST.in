@@ -1,0 +1,3 @@
+recursive-include src/colabfold_binaries/bin *
+include README.md
+include LICENSE
