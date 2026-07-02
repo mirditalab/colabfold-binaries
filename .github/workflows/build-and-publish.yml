@@ -13,7 +13,6 @@ jobs:
   build_linux:
     name: linux-${{ matrix.arch }}
     runs-on: ${{ matrix.runs_on }}
-    container: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,16 +29,21 @@ jobs:
             hh_simd: "-DHAVE_ARM8=1"
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain
+      - name: Build binaries in manylinux
         run: |
-          yum install -y curl git file || true
-          echo "/opt/python/cp311-cp311/bin" >> "$GITHUB_PATH"
-      - run: pip install --upgrade pip build wheel cmake
-      - run: bash scripts/build_kalign.sh src/colabfold_binaries/bin
-      - env: { HH_SIMD: "${{ matrix.hh_simd }}" }
-        run: bash scripts/build_hhsearch.sh src/colabfold_binaries/bin
+          docker run --rm -v "$PWD":/io -w /io -e HH_SIMD='${{ matrix.hh_simd }}' \
+            ${{ matrix.image }} bash -euo pipefail -c '
+              export PATH=/opt/python/cp311-cp311/bin:$PATH
+              yum install -y curl git file >/dev/null 2>&1 || true
+              pip install --upgrade -q pip cmake
+              bash scripts/build_kalign.sh src/colabfold_binaries/bin
+              bash scripts/build_hhsearch.sh src/colabfold_binaries/bin
+            '
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
       - name: Build wheel
         run: |
+          pip install --upgrade build wheel setuptools
           python -m build --wheel --no-isolation
           python -m wheel tags --platform-tag ${{ matrix.plat }} --remove dist/*.whl
       - name: Smoke test
